@@ -92,6 +92,94 @@ public sealed class Repository
         return reader.Read() ? ReadModule(reader) : null;
     }
 
+    // ---------- Assessments ----------
+
+    /// <summary>Returns false if the module already has an assessment with that name.</summary>
+    public bool AddAssessment(int moduleId, string name, decimal weight) =>
+        Insert(
+            "INSERT INTO assessments (module_id, name, weight_hundredths) VALUES ($module, $name, $weight)",
+            ("$module", moduleId),
+            ("$name", name),
+            ("$weight", Hundredths.ToStorage(weight)));
+
+    public IReadOnlyList<Assessment> GetAssessments(int moduleId)
+    {
+        using var connection = _database.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText =
+            "SELECT id, module_id, name, weight_hundredths FROM assessments WHERE module_id = $module ORDER BY id";
+        command.Parameters.AddWithValue("$module", moduleId);
+
+        using var reader = command.ExecuteReader();
+        var assessments = new List<Assessment>();
+        while (reader.Read())
+        {
+            assessments.Add(new Assessment(
+                reader.GetInt32(0),
+                reader.GetInt32(1),
+                reader.GetString(2),
+                Hundredths.FromStorage(reader.GetInt32(3))));
+        }
+        return assessments;
+    }
+
+    /// <summary>The weights of all assessments in a module added together.</summary>
+    public decimal TotalWeight(int moduleId)
+    {
+        using var connection = _database.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText =
+            "SELECT COALESCE(SUM(weight_hundredths), 0) FROM assessments WHERE module_id = $module";
+        command.Parameters.AddWithValue("$module", moduleId);
+        return Hundredths.FromStorage(Convert.ToInt32(command.ExecuteScalar()));
+    }
+
+    // ---------- Marks ----------
+
+    /// <summary>Saves a mark. Saving again for the same student and assessment replaces it.</summary>
+    public void SetMark(int studentId, int assessmentId, decimal mark)
+    {
+        using var connection = _database.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO marks (student_id, assessment_id, mark_hundredths)
+            VALUES ($student, $assessment, $mark)
+            ON CONFLICT (student_id, assessment_id)
+            DO UPDATE SET mark_hundredths = excluded.mark_hundredths
+            """;
+        command.Parameters.AddWithValue("$student", studentId);
+        command.Parameters.AddWithValue("$assessment", assessmentId);
+        command.Parameters.AddWithValue("$mark", Hundredths.ToStorage(mark));
+        command.ExecuteNonQuery();
+    }
+
+    /// <summary>One student's marks in one module, in the order the assessments were created.</summary>
+    public IReadOnlyList<AssessmentResult> GetResults(int studentId, int moduleId)
+    {
+        using var connection = _database.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT a.name, m.mark_hundredths, a.weight_hundredths
+            FROM marks m
+            JOIN assessments a ON a.id = m.assessment_id
+            WHERE m.student_id = $student AND a.module_id = $module
+            ORDER BY a.id
+            """;
+        command.Parameters.AddWithValue("$student", studentId);
+        command.Parameters.AddWithValue("$module", moduleId);
+
+        using var reader = command.ExecuteReader();
+        var results = new List<AssessmentResult>();
+        while (reader.Read())
+        {
+            results.Add(new AssessmentResult(
+                reader.GetString(0),
+                Hundredths.FromStorage(reader.GetInt32(1)),
+                Hundredths.FromStorage(reader.GetInt32(2))));
+        }
+        return results;
+    }
+
     // ---------- Helpers ----------
 
     private static Student ReadStudent(SqliteDataReader reader) =>
