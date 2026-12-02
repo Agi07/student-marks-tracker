@@ -180,6 +180,56 @@ public sealed class Repository
         return results;
     }
 
+    // ---------- For reports ----------
+
+    /// <summary>The modules in which a student has at least one mark.</summary>
+    public IReadOnlyList<Module> GetModulesWithMarks(int studentId)
+    {
+        using var connection = _database.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT DISTINCT mo.id, mo.code, mo.name
+            FROM marks m
+            JOIN assessments a ON a.id = m.assessment_id
+            JOIN modules mo ON mo.id = a.module_id
+            WHERE m.student_id = $student
+            ORDER BY mo.code
+            """;
+        command.Parameters.AddWithValue("$student", studentId);
+
+        using var reader = command.ExecuteReader();
+        var modules = new List<Module>();
+        while (reader.Read())
+        {
+            modules.Add(ReadModule(reader));
+        }
+        return modules;
+    }
+
+    /// <summary>The students who have at least one mark in a module.</summary>
+    public IReadOnlyList<Student> GetStudentsWithMarks(int moduleId)
+    {
+        using var connection = _database.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT DISTINCT s.id, s.student_number, s.full_name
+            FROM marks m
+            JOIN assessments a ON a.id = m.assessment_id
+            JOIN students s ON s.id = m.student_id
+            WHERE a.module_id = $module
+            ORDER BY s.student_number
+            """;
+        command.Parameters.AddWithValue("$module", moduleId);
+
+        using var reader = command.ExecuteReader();
+        var students = new List<Student>();
+        while (reader.Read())
+        {
+            students.Add(ReadStudent(reader));
+        }
+        return students;
+    }
+
     // ---------- Helpers ----------
 
     private static Student ReadStudent(SqliteDataReader reader) =>

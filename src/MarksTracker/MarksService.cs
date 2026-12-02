@@ -1,4 +1,5 @@
 using System.Globalization;
+using static MarksTracker.TextFormat;
 
 namespace MarksTracker;
 
@@ -116,17 +117,5 @@ public sealed class MarksService
         string.Join(' ', (text ?? "").Split(
             ' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 
-    /// <summary>Show 70 as "70" and 67.5 as "67.5", always with a dot.</summary>
-    private static string Format(decimal value) =>
-        value.ToString("0.##", CultureInfo.InvariantCulture);
 
-    /// <summary>
-    /// Make typed text safe to put in a message or log: control characters become "?"
-    /// and long text is shortened. Stops fake lines being forged (log injection).
-    /// </summary>
-    private static string Safe(string text)
-    {
-        var cleaned = new string(text.Select(ch => char.IsControl(ch) ? '?' : ch).ToArray());
-        return cleaned.Length > 40 ? cleaned[..40] + "..." : cleaned;
-    }
 }

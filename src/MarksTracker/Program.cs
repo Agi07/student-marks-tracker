@@ -12,51 +12,47 @@ var database = new Database(databaseFile);
 database.Initialise();
 var repository = new Repository(database);
 var service = new MarksService(repository);
+var reports = new ReportService(repository);
 
-void Show(string label, Result result)
+// Quietly set up the data. If a step is refused, stop and say why.
+void Do(Result result)
 {
-    var status = result.Success ? "OK" : "REFUSED";
-    Console.WriteLine($"  {label} -> {status}: {result.Message}");
+    if (!result.Success) throw new InvalidOperationException(result.Message);
 }
 
-void ShowAverage()
+void Show(string title, Result result)
 {
-    var student = repository.FindStudentByNumber("100000001")!;
-    var module = repository.FindModuleByCode("PRG101")!;
-    var average = Grading.WeightedAverage(repository.GetResults(student.Id, module.Id));
-    Console.WriteLine($"  Weighted average: {average}% ({Grading.GetOutcome(average ?? 0m)})");
+    Console.WriteLine($"##### {title}");
+    Console.WriteLine(result.Message);
+    Console.WriteLine();
 }
 
-Console.WriteLine("Setting up");
-Show("Student 100000001 Thandi Nkosi", service.RegisterStudent("100000001", "Thandi Nkosi"));
-Show("Module prg101 Programming 1", service.RegisterModule("prg101", "Programming 1"));
-Show("Test 1 (20)", service.AddAssessment("PRG101", "Test 1", "20"));
-Show("Assignment (30)", service.AddAssessment("PRG101", "Assignment", "30"));
-Show("Exam (50)", service.AddAssessment("PRG101", "Exam", "50"));
-Show("Extra (5)", service.AddAssessment("PRG101", "Extra", "5"));
+Do(service.RegisterModule("PRG101", "Programming 1"));
+Do(service.RegisterModule("DBS201", "Databases 2"));
+Do(service.AddAssessment("PRG101", "Test 1", "20"));
+Do(service.AddAssessment("PRG101", "Assignment", "30"));
+Do(service.AddAssessment("PRG101", "Exam", "50"));
 
-Console.WriteLine();
-Console.WriteLine("Recording marks");
-Show("Test 1 = 70", service.RecordMark("100000001", "PRG101", "Test 1", "70"));
-Show("assignment = 55,5", service.RecordMark("100000001", "PRG101", "assignment", "55,5"));
-Show("Exam = 80", service.RecordMark("100000001", "PRG101", "Exam", "80"));
-ShowAverage();
+Do(service.RegisterStudent("100000001", "Thandi Nkosi"));
+Do(service.RegisterStudent("100000002", "Sipho Dlamini"));
+Do(service.RegisterStudent("100000003", "Lerato Mokoena"));
+Do(service.RegisterStudent("100000004", "Nomsa Zulu"));
 
-Console.WriteLine();
-Console.WriteLine("Changing a mark");
-Show("Test 1 = 75", service.RecordMark("100000001", "PRG101", "Test 1", "75"));
-ShowAverage();
+Do(service.RecordMark("100000001", "PRG101", "Test 1", "75"));
+Do(service.RecordMark("100000001", "PRG101", "Assignment", "55.5"));
+Do(service.RecordMark("100000001", "PRG101", "Exam", "80"));
 
-Console.WriteLine();
-Console.WriteLine("Refusing bad input");
-Show("Test 1 = 101", service.RecordMark("100000001", "PRG101", "Test 1", "101"));
-Show("Test 1 = abc", service.RecordMark("100000001", "PRG101", "Test 1", "abc"));
-Show("Test 1 = 66.666", service.RecordMark("100000001", "PRG101", "Test 1", "66.666"));
-Show("Test 1 = -5", service.RecordMark("100000001", "PRG101", "Test 1", "-5"));
-Show("Student 999999999", service.RecordMark("999999999", "PRG101", "Test 1", "50"));
-Show("Quiz = 50", service.RecordMark("100000001", "PRG101", "Quiz", "50"));
-Show("Student number 12ab", service.RegisterStudent("12ab", "Sipho Dlamini"));
-Show("Name <script>", service.RegisterStudent("100000002", "Sipho <script>"));
-Show("Name with SQL", service.RegisterStudent("100000002", "Robert'); DROP TABLE students;--"));
-Show("Duplicate number", service.RegisterStudent("100000001", "Someone Else"));
-Show("Name O'Brien-Dlamini", service.RegisterStudent("100000002", "Sipho O'Brien-Dlamini"));
+Do(service.RecordMark("100000002", "PRG101", "Test 1", "40"));
+Do(service.RecordMark("100000002", "PRG101", "Assignment", "50"));
+Do(service.RecordMark("100000002", "PRG101", "Exam", "45"));
+
+Do(service.RecordMark("100000003", "PRG101", "Test 1", "90"));
+Do(service.RecordMark("100000003", "PRG101", "Assignment", "85"));
+
+Show("Student with a full set of marks", reports.StudentReport("100000001"));
+Show("Student with only some marks", reports.StudentReport("100000003"));
+Show("Student with no marks", reports.StudentReport("100000004"));
+Show("Module report", reports.ModuleReport("PRG101"));
+Show("Module with no marks yet", reports.ModuleReport("DBS201"));
+Show("Unknown module", reports.ModuleReport("XYZ999"));
+Show("Unknown student", reports.StudentReport("999999999"));
