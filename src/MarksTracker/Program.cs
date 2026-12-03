@@ -1,58 +1,45 @@
 ﻿using System.Globalization;
+using System.Text;
 using MarksTracker;
 
 // Use the same number format on every computer, so 70.5 never turns into 70,5.
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 
-// A throw-away database in the temp folder, rebuilt from scratch on every run.
-var databaseFile = Path.Combine(Path.GetTempPath(), "marks_tracker_demo.db");
-if (File.Exists(databaseFile)) File.Delete(databaseFile);
+// UTF-8 lets names with accents (like Zoë) show correctly in the console.
+try
+{
+    Console.OutputEncoding = Encoding.UTF8;
+    Console.InputEncoding = Encoding.UTF8;
+}
+catch (IOException)
+{
+    // Not every console allows changing the encoding. The app still works.
+}
+
+// --demo uses a throw-away database filled with sample data.
+var demo = args.Contains("--demo");
+
+var dataFolder = demo
+    ? Path.Combine(Path.GetTempPath(), "MarksTrackerDemo")
+    : Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "StudentMarksTracker");
+Directory.CreateDirectory(dataFolder);
+
+var databaseFile = Path.Combine(dataFolder, "marks.db");
+if (demo && File.Exists(databaseFile)) File.Delete(databaseFile);
 
 var database = new Database(databaseFile);
 database.Initialise();
+
 var repository = new Repository(database);
 var service = new MarksService(repository);
 var reports = new ReportService(repository);
+var exporter = new ExportService(repository, Path.Combine(dataFolder, "exports"));
 
-// Quietly set up the data. If a step is refused, stop and say why.
-void Do(Result result)
-{
-    if (!result.Success) throw new InvalidOperationException(result.Message);
-}
+if (demo) DemoData.Load(service);
 
-void Show(string title, Result result)
-{
-    Console.WriteLine($"##### {title}");
-    Console.WriteLine(result.Message);
-    Console.WriteLine();
-}
+Console.WriteLine(demo
+    ? "DEMO MODE: sample data, thrown away every time."
+    : $"Your data is saved in {dataFolder}");
 
-Do(service.RegisterModule("PRG101", "Programming 1"));
-Do(service.RegisterModule("DBS201", "Databases 2"));
-Do(service.AddAssessment("PRG101", "Test 1", "20"));
-Do(service.AddAssessment("PRG101", "Assignment", "30"));
-Do(service.AddAssessment("PRG101", "Exam", "50"));
-
-Do(service.RegisterStudent("100000001", "Thandi Nkosi"));
-Do(service.RegisterStudent("100000002", "Sipho Dlamini"));
-Do(service.RegisterStudent("100000003", "Lerato Mokoena"));
-Do(service.RegisterStudent("100000004", "Nomsa Zulu"));
-
-Do(service.RecordMark("100000001", "PRG101", "Test 1", "75"));
-Do(service.RecordMark("100000001", "PRG101", "Assignment", "55.5"));
-Do(service.RecordMark("100000001", "PRG101", "Exam", "80"));
-
-Do(service.RecordMark("100000002", "PRG101", "Test 1", "40"));
-Do(service.RecordMark("100000002", "PRG101", "Assignment", "50"));
-Do(service.RecordMark("100000002", "PRG101", "Exam", "45"));
-
-Do(service.RecordMark("100000003", "PRG101", "Test 1", "90"));
-Do(service.RecordMark("100000003", "PRG101", "Assignment", "85"));
-
-Show("Student with a full set of marks", reports.StudentReport("100000001"));
-Show("Student with only some marks", reports.StudentReport("100000003"));
-Show("Student with no marks", reports.StudentReport("100000004"));
-Show("Module report", reports.ModuleReport("PRG101"));
-Show("Module with no marks yet", reports.ModuleReport("DBS201"));
-Show("Unknown module", reports.ModuleReport("XYZ999"));
-Show("Unknown student", reports.StudentReport("999999999"));
+new ConsoleApp(service, reports, exporter, repository, Console.In, Console.Out).Run();
