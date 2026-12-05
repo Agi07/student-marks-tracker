@@ -2,4 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/MarksTracker/MarksTracker.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MarksTracker.Tests/MarksTracker.Tests.csproj" />
+  </Folder>
 </Solution>
